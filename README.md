@@ -90,6 +90,11 @@ Both channels use CAN FD frames with bit-rate switching (BRS) enabled.
 
 At boot, the ESP32-C5 reads the PCF8574 P0-P2 pins. Only **one** mode is activated. 
 
+The DS3231 is also checked at startup. Its time is read in either 12-hour or
+24-hour mode and synchronized to the system clock. If its oscillator-stop flag
+is set, the firmware restores its existing default of 2026-08-26 12:00:00;
+set the RTC to the correct time afterward. RTC errors are reported in the log.
+
 1. **Bridge Mode (P0 ON):**
    Passes CAN frames bidirectionally between CAN 1 and CAN 2. The OLED displays bridging statistics. The network and SD card are disabled to maximize routing speed.
    Optionally, a remote PC can enable **Bridge Frame Replace** (demo feature, disabled by default): frames routed from CAN 1 to CAN 2 can be fully substituted with a custom ID/DLC/data, either for every frame or only for frames matching a chosen original ID. Configured live over the TCP control port (see below).
@@ -140,6 +145,9 @@ The socket payload is a 74-byte packed binary structure formatted as follows (`<
 -   **`can_analyser_refactored/`**: A PyQt6 GUI application (`python can_analyser_refactored/main.py`) that connects to the ESP32 over TCP Wi-Fi for real-time monitoring, frame injection, remote CAN bitrate/mode control, and the Bridge Frame Replace demo (CAN Settings tab).
 
 ---
+
+🙏 Special Thanks
+Special thanks to PCBWay for sponsoring and manufacturing the high-quality PCBs for this project! Their reliable PCB fabrication and fast turnaround made bringing this v2 hardware revision to life smoothly and on schedule. The boards arrived with crisp silkscreen, clean solder mask alignment, and solid via quality right out of the box—making assembly and testing effortless. If you're looking for dependable prototyping or small-batch production, working with PCBWay has been a great experience from ordering to final delivery.
 
 ## Building and Flashing
 

@@ -59,6 +59,33 @@ esp_err_t sync_system_time_from_rtc(ds3231mz_t *rtc_dev) {
     return ESP_OK;
 }
 
+static esp_err_t check_rtc_at_startup(const app_peripherals_config_t *config) {
+    esp_err_t err = ds3231mz_init(&s_handles.rtc, s_handles.i2c_bus, 0, config->freq_hz, 50);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    bool power_lost = false;
+    err = ds3231mz_get_power_lost(&s_handles.rtc, &power_lost);
+    if (err != ESP_OK) {
+        return err;
+    }
+    if (power_lost) {
+        ESP_LOGW(TAG, "DS3231 oscillator stopped; setting the default time");
+        ds3231mz_datetime_t def_time = { .year = 2026, .month = 8, .date = 26, .day = 3, .hour = 12, .minute = 0, .second = 0 };
+        err = ds3231mz_set_time(&s_handles.rtc, &def_time);
+        if (err != ESP_OK) {
+            return err;
+        }
+        err = ds3231mz_clear_power_lost(&s_handles.rtc);
+        if (err != ESP_OK) {
+            return err;
+        }
+    }
+
+    return sync_system_time_from_rtc(&s_handles.rtc);
+}
+
 esp_err_t app_peripherals_init(const app_peripherals_config_t *config) {
     if (!config) return ESP_ERR_INVALID_ARG;
 
@@ -79,15 +106,9 @@ esp_err_t app_peripherals_init(const app_peripherals_config_t *config) {
         }
     }
 
-    if (ds3231mz_init(&s_handles.rtc, s_handles.i2c_bus, 0, config->freq_hz, 50) == ESP_OK) {
-        bool power_lost = false;
-        ds3231mz_get_power_lost(&s_handles.rtc, &power_lost);
-        if (power_lost) {
-            ds3231mz_datetime_t def_time = { .year = 2026, .month = 8, .date = 26, .day = 3, .hour = 12, .minute = 0, .second = 0 };
-            ds3231mz_set_time(&s_handles.rtc, &def_time);
-            ds3231mz_clear_power_lost(&s_handles.rtc);
-        }
-        sync_system_time_from_rtc(&s_handles.rtc);
+    esp_err_t rtc_err = check_rtc_at_startup(config);
+    if (rtc_err != ESP_OK) {
+        ESP_LOGE(TAG, "DS3231 startup check failed: %s", esp_err_to_name(rtc_err));
     }
 
     ESP_ERROR_CHECK(pcf8574_init(&s_handles.pcf8574, s_handles.i2c_bus, config->pcf8574_addr, config->freq_hz, 50, 0xFF));

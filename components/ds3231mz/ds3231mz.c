@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "esp_check.h"
+#include "esp_log.h"
 
 #define DS3231MZ_REG_SECONDS 0x00
 #define DS3231MZ_REG_MINUTES 0x01
@@ -19,6 +20,7 @@
 #define DS3231MZ_SECONDS_CH_MASK BIT(7)
 #define DS3231MZ_MONTH_CENTURY_MASK BIT(7)
 #define DS3231MZ_HOUR_12H_MODE_MASK BIT(6)
+#define DS3231MZ_HOUR_PM_MASK BIT(5)
 
 static uint8_t dec_to_bcd(uint8_t value)
 {
@@ -132,9 +134,16 @@ esp_err_t ds3231mz_read_time(ds3231mz_t *dev, ds3231mz_datetime_t *dt)
     dt->second = bcd_to_dec(raw[0] & 0x7FU);
     dt->minute = bcd_to_dec(raw[1] & 0x7FU);
 
-    ESP_RETURN_ON_FALSE((raw[2] & DS3231MZ_HOUR_12H_MODE_MASK) == 0,
-                        ESP_ERR_NOT_SUPPORTED, "ds3231mz", "12-hour mode not supported");
-    dt->hour = bcd_to_dec(raw[2] & 0x3FU);
+    if (raw[2] & DS3231MZ_HOUR_12H_MODE_MASK) {
+        uint8_t hour_bcd = raw[2] & 0x1FU;
+        uint8_t hour = bcd_to_dec(hour_bcd);
+        ESP_RETURN_ON_FALSE((hour_bcd & 0x0FU) <= 9 && hour >= 1 && hour <= 12,
+                            ESP_ERR_INVALID_RESPONSE, "ds3231mz",
+                            "invalid 12-hour register: 0x%02x", raw[2]);
+        dt->hour = (uint8_t)((hour % 12U) + ((raw[2] & DS3231MZ_HOUR_PM_MASK) ? 12U : 0U));
+    } else {
+        dt->hour = bcd_to_dec(raw[2] & 0x3FU);
+    }
 
     dt->day = bcd_to_dec(raw[3] & 0x07U);
     dt->date = bcd_to_dec(raw[4] & 0x3FU);
@@ -146,7 +155,12 @@ esp_err_t ds3231mz_read_time(ds3231mz_t *dev, ds3231mz_datetime_t *dt)
     uint16_t base_year = century ? 2100U : 2000U;
     dt->year = (uint16_t)(base_year + bcd_to_dec(raw[6]));
 
-    return validate_datetime(dt);
+    esp_err_t err = validate_datetime(dt);
+    if (err != ESP_OK) {
+        ESP_LOGE("ds3231mz", "Invalid time registers: %02x %02x %02x %02x %02x %02x %02x",
+                 raw[0], raw[1], raw[2], raw[3], raw[4], raw[5], raw[6]);
+    }
+    return err;
 }
 
 esp_err_t ds3231mz_set_time(ds3231mz_t *dev, const ds3231mz_datetime_t *dt)
