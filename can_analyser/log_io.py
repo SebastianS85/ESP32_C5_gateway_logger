@@ -1,3 +1,4 @@
+import csv
 import struct
 import time
 from pathlib import Path
@@ -57,8 +58,66 @@ def iter_savvycan_asc_frames(path):
             )
 
 
+def iter_analyzer_csv_frames(path):
+    required_columns = {
+        "No",
+        "Time",
+        "Node_ID",
+        "CAN_ID_Hex",
+        "DLC",
+        "Data_Hex",
+        "Decoded",
+    }
+    timestamp_ms = 0
+
+    with open(path, "r", encoding="utf-8-sig", newline="") as log_file:
+        reader = csv.DictReader(log_file)
+        if not reader.fieldnames or not required_columns.issubset(reader.fieldnames):
+            raise ValueError(
+                "invalid CSV columns; expected an Analyzer CSV export"
+            )
+
+        for line_number, row in enumerate(reader, start=2):
+            try:
+                time_text = row["Time"].strip().removesuffix("ms").strip()
+                row_time_ms = int(time_text)
+                if time_text.startswith(("+", "-")):
+                    timestamp_ms += row_time_ms
+                else:
+                    timestamp_ms = row_time_ms
+
+                can_id = int(row["CAN_ID_Hex"].strip(), 16)
+                node_id = int(row["Node_ID"].strip())
+                length = int(row["DLC"].strip())
+                raw_data = tuple(bytes.fromhex(row["Data_Hex"].strip()))
+                if not 0 <= can_id <= 0x1FFFFFFF:
+                    raise ValueError("CAN ID is outside the 29-bit range")
+                if node_id not in (1, 2):
+                    raise ValueError("Node_ID must be 1 or 2")
+                if not 0 <= length <= 64:
+                    raise ValueError("DLC payload length is outside 0..64")
+                if len(raw_data) != length:
+                    raise ValueError("Data_Hex length does not match DLC")
+
+                yield {
+                    "no": int(row["No"].strip()),
+                    "timestamp": timestamp_ms,
+                    "time": row["Time"].strip(),
+                    "node_id": node_id,
+                    "id_str": f"0x{can_id:X}",
+                    "len": length,
+                    "hex_str": row["Data_Hex"].strip(),
+                    "dbc_str": row["Decoded"],
+                    "clean_id": can_id,
+                    "raw_data": raw_data,
+                }
+            except (TypeError, ValueError) as error:
+                raise ValueError(f"line {line_number}: {error}") from error
+
+
 class LogFileLoaderThread(QThread):
     frames_loaded = pyqtSignal(list)
+    records_loaded = pyqtSignal(list)
     load_finished = pyqtSignal(int)
     load_failed = pyqtSignal(str)
 
@@ -76,6 +135,8 @@ class LogFileLoaderThread(QThread):
             path = Path(self.filename)
             if path.suffix.lower() == ".bin":
                 frame_iterator = iter_esp_binary_frames(path)
+            elif path.suffix.lower() == ".csv":
+                frame_iterator = iter_analyzer_csv_frames(path)
             else:
                 frame_iterator = iter_savvycan_asc_frames(path)
                 
@@ -91,7 +152,10 @@ class LogFileLoaderThread(QThread):
                 
                 # Zoptymalizowany podział: paczki po 2500 ramek zapobiegają dławieniu RAMu
                 if len(frame_batch) >= 2500:
-                    self.frames_loaded.emit(frame_batch)
+                    if path.suffix.lower() == ".csv":
+                        self.records_loaded.emit(frame_batch)
+                    else:
+                        self.frames_loaded.emit(frame_batch)
                     frame_batch = []
                     
                     # Wymuszenie 10 ms pauzy, aby system odrysował okno ładowania (QProgressDialog)
@@ -99,7 +163,10 @@ class LogFileLoaderThread(QThread):
 
             # Wysłanie ostatnich ramek, które nie dobiły do 2500
             if frame_batch:
-                self.frames_loaded.emit(frame_batch)
+                if path.suffix.lower() == ".csv":
+                    self.records_loaded.emit(frame_batch)
+                else:
+                    self.frames_loaded.emit(frame_batch)
                 self.msleep(10)
                 
             self.load_finished.emit(frame_count)

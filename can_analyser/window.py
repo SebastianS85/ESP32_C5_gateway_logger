@@ -221,7 +221,9 @@ class CANViewerFullWindow(QMainWindow):
         self.table.setColumnWidth(3, 100)
         self.table.setColumnWidth(4, 40)
         self.table.setColumnWidth(5, 200)
-        self.table.horizontalHeader().setSectionResizeMode(6, QHeaderView.ResizeMode.Stretch)
+        self.table.horizontalHeader().setSectionResizeMode(6, QHeaderView.ResizeMode.Interactive)
+        self.table.setColumnWidth(6, 500)
+        self.table.horizontalHeader().setStretchLastSection(False)
         monitor_content = QHBoxLayout()
         monitor_content.addWidget(self.table, 1)
 
@@ -663,17 +665,19 @@ class CANViewerFullWindow(QMainWindow):
         self.table_model.set_update_existing_ids(self.update_existing_ids_cb.isChecked())
 
     def export_csv(self):
-        if not self.table_model.frames: return
+        if not self.table_model.full_history:
+            return
         filename, _ = QFileDialog.getSaveFileName(self, self.get_t("export_csv"), "can_log.csv", "CSV Files (*.csv)")
         if filename:
             try:
                 with open(filename, 'w', newline='', encoding='utf-8') as f:
                     writer = csv.writer(f)
                     writer.writerow(["No", "Time", "Node_ID", "CAN_ID_Hex", "DLC", "Data_Hex", "Decoded"])
-                    for fr in self.table_model.frames:
+                    for fr in self.table_model.full_history:
                         writer.writerow([fr['no'], fr['time'], fr['node_id'], f"{fr['clean_id']:X}", fr['len'], fr['hex_str'], fr['dbc_str']])
                 QMessageBox.information(self, self.get_t("msg_succ"), f"{self.get_t('export_succ')}{filename}")
             except Exception as e:
+                logging.exception("Failed to export CSV file: %s", filename)
                 QMessageBox.critical(self, self.get_t("msg_err"), str(e))
 
     def update_periodic_timers(self):
@@ -768,12 +772,14 @@ class CANViewerFullWindow(QMainWindow):
         filename, _ = QFileDialog.getOpenFileName(self, self.get_t("load_dbc"), "", "DBC Files (*.dbc);;All Files (*.*)")
         if filename:
             try:
-                self.db = cantools.database.load_file(filename)
+                self.db = cantools.database.load_file(filename, strict=False)
                 self.dbc_filename = os.path.basename(filename)
                 self.processor_thread.update_db(self.db)
+                self.table_model.update_dbc_signals(self.db)
                 self.retranslate_ui()
                 QMessageBox.information(self, self.get_t("msg_succ"), f"{self.get_t('msg_loaded')}{self.dbc_filename}")
             except Exception as e:
+                logging.exception("Failed to load DBC file: %s", filename)
                 QMessageBox.critical(self, self.get_t("msg_err"), f"{e}")
 
     def load_log_file(self):
@@ -785,7 +791,7 @@ class CANViewerFullWindow(QMainWindow):
             self,
             self.get_t("load_log"),
             "",
-            "CAN Logs (*.bin *.asc);;ESP32 Binary Logs (*.bin);;SavvyCAN ASCII Logs (*.asc);;All Files (*.*)",
+            "CAN Logs (*.bin *.asc *.csv);;ESP32 Binary Logs (*.bin);;SavvyCAN ASCII Logs (*.asc);;Analyzer CSV Logs (*.csv);;All Files (*.*)",
         )
         if not filename:
             return
@@ -817,12 +823,29 @@ class CANViewerFullWindow(QMainWindow):
 
         self.log_loader_thread = LogFileLoaderThread(filename)
         self.log_loader_thread.frames_loaded.connect(self.incoming_buffer.extend)
+        self.log_loader_thread.records_loaded.connect(self.on_csv_records_loaded)
         self.log_loader_thread.load_finished.connect(self.on_log_load_finished)
         self.log_loader_thread.load_failed.connect(self.on_log_load_failed)
         self.log_loader_thread.start()
 
-    def on_log_load_finished(self):
+    def on_csv_records_loaded(self, records):
+        self.table_model.bulk_add_frames(records)
+        with self.processor_thread.stats_lock:
+            for frame in records:
+                can_id = frame["clean_id"]
+                self.processor_thread.total_frames += 1
+                self.processor_thread.id_statistics[can_id] = (
+                    self.processor_thread.id_statistics.get(can_id, 0) + 1
+                )
+                self.processor_thread.id_last_timestamp[can_id] = frame["timestamp"]
+                if frame["node_id"] == 1:
+                    self.processor_thread.bus1_count += 1
+                elif frame["node_id"] == 2:
+                    self.processor_thread.bus2_count += 1
+
+    def on_log_load_finished(self, frame_count):
         """Wywoływane automatycznie po zakończeniu ładowania pliku logów."""
+        self.total_loaded_frames = frame_count
         if self.progress_dialog:
             self.progress_dialog.close()
             self.progress_dialog = None
@@ -844,6 +867,8 @@ class CANViewerFullWindow(QMainWindow):
         if self.autoscroll_cb.isChecked():
             self.table.scrollToTop()
             self.table.verticalScrollBar().setValue(0)
+
+        QTimer.singleShot(100, self._show_success_popup)
 
     def _wait_for_processor_to_finish(self):
         if len(self.incoming_buffer) > 0:
@@ -874,6 +899,7 @@ class CANViewerFullWindow(QMainWindow):
 
     def on_log_load_failed(self, message):
         self.table.setUpdatesEnabled(True)
+        self.is_bulk_loading = False
         
         if hasattr(self, 'progress_dialog') and self.progress_dialog:
             self.progress_dialog.reject()

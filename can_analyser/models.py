@@ -1,4 +1,5 @@
 from PyQt6.QtCore import QAbstractTableModel, Qt, QModelIndex
+from .processing import decode_dbc_frame
 
 class CANTableModel(QAbstractTableModel):
     def __init__(self, frames=None):
@@ -75,6 +76,21 @@ class CANTableModel(QAbstractTableModel):
 
     def set_update_existing_ids(self, val):
         self._update_existing_ids = val
+
+    def update_dbc_signals(self, db):
+        changed = False
+        for frame in self.full_history:
+            dbc_str = decode_dbc_frame(db, frame['clean_id'], frame['raw_data'])
+            if frame['dbc_str'] != dbc_str:
+                frame['dbc_str'] = dbc_str
+                changed = True
+
+        if changed and self.full_history:
+            self.dataChanged.emit(
+                self.index(0, 6),
+                self.index(len(self.full_history) - 1, 6),
+                [Qt.ItemDataRole.DisplayRole],
+            )
 
     def update_time_display(self, is_delta):
         self._is_delta_mode = is_delta

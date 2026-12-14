@@ -5,6 +5,21 @@ import traceback
 from PyQt6.QtCore import QThread, pyqtSignal, Qt
 from .constants import FRAME_SIZE, HEADER_FORMAT, HEADER_SIZE, dlc_to_len, CANTOOLS_AVAILABLE
 
+def decode_dbc_frame(db, can_id, raw_data):
+    if not db or not CANTOOLS_AVAILABLE:
+        return "-"
+
+    try:
+        decoded = db.decode_message(
+            can_id,
+            bytes(raw_data),
+            allow_truncated=True,
+        )
+        return ", ".join(f"{key}={value}" for key, value in decoded.items())
+    except Exception:
+        return "-"
+
+
 class DataProcessorThread(QThread):
     frames_ready = pyqtSignal(list)
 
@@ -162,13 +177,7 @@ class DataProcessorThread(QThread):
                                 hex_str = " ".join(f"{b:02X}" for b in raw_data)
                                 id_str = f"0x{clean_id:03X}" if clean_id <= 0x7FF else f"0x{clean_id:08X} (Ext)"
                                 
-                                dbc_str = "-"
-                                if self.db and CANTOOLS_AVAILABLE:
-                                    try:
-                                        decoded = self.db.decode_message(clean_id, bytes(raw_data))
-                                        dbc_str = ", ".join([f"{k}={v}" for k, v in decoded.items()])
-                                    except Exception:
-                                        pass
+                                dbc_str = decode_dbc_frame(self.db, clean_id, raw_data)
 
                                 processed_frames.append({
                                     'no': self.total_frames, 'timestamp': timestamp, 'time': time_val_str, 'node_id': node_id,
