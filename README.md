@@ -34,6 +34,12 @@ The firmware also provides an I2C OLED status panel, DS3231MZ RTC timekeeping, P
 > board at the same time.
 >
 > ![Remove the jumper before using external power](external-power-jumper.png)
+>
+> When powering the board from a car or another vehicle, use an
+> automotive-rated power filter/protection circuit to suppress positive and
+> negative voltage spikes. Suitable surge, transient, and reverse-polarity
+> protection is required; do not connect the board directly to the vehicle's
+> electrical system.
 
 ---
 
