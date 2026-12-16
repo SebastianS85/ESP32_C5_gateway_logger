@@ -16,5 +16,5 @@
     "--compile-commands-dir=c:\\esp projects\\espc5_can_fd\\build"
   ],
   "idf.flashType": "UART",
-  "idf.port": "COM6"
+  "idf.port": "COM8"
 }

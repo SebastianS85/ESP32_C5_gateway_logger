@@ -47,6 +47,10 @@ The firmware also provides an I2C OLED status panel, DS3231MZ RTC timekeeping, P
 
 This table reflects the GPIO assignments compiled in `main/main.c`. GPIO numbers are ESP32-C5 chip GPIO numbers.
 
+### Power Input
+
+The board's VIN input is **12 V**. An **SMBJ20A TVS diode** is fitted on the board for input transient protection.
+
 ### Active Connections
 
 | Function | ESP32-C5 GPIO | Direction | Connection |
