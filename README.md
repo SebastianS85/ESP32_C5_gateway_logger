@@ -26,7 +26,7 @@ The firmware also provides an I2C OLED status panel, DS3231MZ RTC timekeeping, P
 -   Large PSRAM-backed receive ring buffers (3 MB each) to prevent frame drops under heavy load.
 -   High-performance Python GUI utility (`can_converter.py`) using CustomTkinter to convert binary logs to `.asc` for SavvyCAN.
 
-![ESP32-C5 Dual Isolated CAN FD board](PXL_20260826_152152717.jpg)
+![ESP32-C5 Dual Isolated CAN FD board](canfd_board.jpeg)
 
 ---
 
@@ -135,41 +135,15 @@ The socket payload is a 74-byte packed binary structure formatted as follows (`<
 | `4` | `MODE_CONTROL` | `<B` | Remotely switch operating mode (Bridge/SD Logger/TCP Server) |
 | `5` | `BRIDGE_ID_MANIP` | `<I B B I I B 64s` (`bridge_frame_replace_command_t`) | Enable/configure the Bridge Frame Replace demo feature |
 
-`bridge_frame_replace_command_t` fields: `magic`, `enabled`, `filter_enabled`, `filter_id` (original ID to match, only used when `filter_enabled`), `new_id` (bit 31 = extended), `new_dlc`, `new_data[64]`. Every control command replies with a single ack byte (`0` = accepted, `1` = rejected).
+`bridge_frame_replace_command_t` fields: `magic`, `enabled`, `filter_enabled`, `filter_id` (original ID to match, only used when `filter_enabled`), `new_id` (bit 31 = extended), `new_dlc`, `new_data[64]`. CAN and bridge control commands reply with one ack byte (`0` = accepted, `1` = rejected); mode control replies with an ack and a status byte (mode in bits 0–3, remote-enabled in bit 7). Frame injection has no acknowledgement.
 
 ---
 
 ## Host-Side Utilities
 
+-   **[Python TCP package](python-canfd/README.md)**: Installable, GUI-independent client for receiving and injecting frames and controlling the board.
 -   **`can_converter.py`**: A high-performance Python desktop application with a CustomTkinter GUI. It converts large raw `.bin` SD card logs into standard Vector ASCII (`.asc`) format. This format can be imported natively into **SavvyCAN** for reverse engineering and analysis. *Requires: `pip install python-can customtkinter`*.
 -   **`can_analyser_refactored/`**: A PyQt6 GUI application (`python can_analyser_refactored/main.py`) that connects to the ESP32 over TCP Wi-Fi for real-time monitoring, frame injection, remote CAN bitrate/mode control, and the Bridge Frame Replace demo (CAN Settings tab).
-
-### Hyundai Tucson R130 simulation firmware
-
-`main/main_tucson.c` is an alternate entry point that keeps the normal bridge,
-SD logger, TCP, remote-control, OLED, and status functionality while transmitting
-periodic Tucson CAN-FD cluster-related traffic. It simulates wheel speed,
-steering, accelerator, gear, SCC, blinkers, doors, seat belt, drive mode, and
-cluster unit information.
-
-Select it for a build with:
-
-```bash
-idf.py -DCAN_APP_MAIN_SOURCE=main_tucson.c build
-```
-
-Switch back to the standard firmware with:
-
-```bash
-idf.py -DCAN_APP_MAIN_SOURCE=main.c build
-```
-
-The simulator uses 500 kbit/s arbitration and 2 Mbit/s CAN-FD data rate and
-transmits on CAN 1 by default. Change `TUCSON_SIM_NODE1` or `TUCSON_SIM_NODE2`
-at the top of the file to select a channel. Messages with a 16-bit DBC checksum
-field use CRC-16/CCITT-FALSE (`0x1021`, initial value `0xFFFF`); the DBC's
-unspecified Data-ID variant can be incorporated by changing the checksum
-constants/helper in the entry point.
 
 ---
 

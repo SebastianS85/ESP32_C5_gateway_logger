@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "smuqdev-c5-canfd"
+version = "0.1.0"
+description = "TCP client for the ESP32-C5 dual CAN FD board"
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "Apache-2.0"}
+
+[tool.setuptools]
+py-modules = ["smuqdev_c5_canfd"]
