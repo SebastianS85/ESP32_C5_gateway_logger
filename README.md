@@ -28,6 +28,13 @@ The firmware also provides an I2C OLED status panel, DS3231MZ RTC timekeeping, P
 
 ![ESP32-C5 Dual Isolated CAN FD board](canfd_board.jpeg)
 
+> [!WARNING]
+> **When using an external power supply, remove the jumper shown in the
+> picture first.** This prevents the USB and external supply from feeding the
+> board at the same time.
+>
+> ![Remove the jumper before using external power](external-power-jumper.png)
+
 ---
 
 ## Hardware & Pinout
