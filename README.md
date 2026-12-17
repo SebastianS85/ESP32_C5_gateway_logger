@@ -56,6 +56,10 @@ This table reflects the GPIO assignments compiled in `main/main.c`. GPIO numbers
 
 The board is designed to operate from a **5 V to 12 V DC supply** connected to VIN.
 
+### Connector and Included Plugs
+
+The on-board connector is LCSC part **C160129**, and the matching plug is LCSC part **C106871**. Both have a **3.81 mm pitch**. Matching plugs are included with the board.
+
 ### Active Connections
 
 | Function | ESP32-C5 GPIO | Direction | Connection |
