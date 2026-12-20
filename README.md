@@ -3,13 +3,10 @@
 
 ## Hardware Availability
 
-The first batch of the ESP32-C5 Dual Isolated CAN-FD board is available for purchase at the following stores:
--   [Get it on Lectronz](https://lectronz.com/products/esp32-c5-dual-isolated-can-fd-board-first-batch)
--   [Get it on Tindie](https://www.tindie.com/products/smuqdev/esp32-c5-dual-isolated-can-fd-board-first-batch/)
 
 ## **Need a board?**
 
-**If the board is not available from the stores above, contact me at [smuqdev@gmail.com](mailto:smuqdev@gmail.com).**
+**contact me at [smuqdev@gmail.com](mailto:smuqdev@gmail.com).**
 
 An ESP-IDF application for the ESP32-C5 that acts as a versatile dual-channel CAN FD tool. It utilizes two on-chip TWAI-FD controllers and features **three dynamic, hardware-selectable operating modes**: a standalone CAN 1 ↔ CAN 2 bridge, an offline SD card logger, or a Wi-Fi TCP server for real-time PC analysis.
 
